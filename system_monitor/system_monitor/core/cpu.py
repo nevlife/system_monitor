@@ -4,9 +4,13 @@ from typing import TypedDict
 
 import psutil
 
+from system_monitor.core import thermal
+
 # The kernel driver that reports the package temperature depends on the CPU vendor
 # (Intel, AMD, ARM boards), and a machine may have none of them.
 TEMPERATURE_SENSORS = ('coretemp', 'cpu_thermal', 'k10temp', 'zenpower')
+# Jetson reports it only as a thermal zone, which psutil does not read.
+TEMPERATURE_ZONES = ('cpu-thermal',)
 
 
 class CPUDynamic(TypedDict):
@@ -31,10 +35,13 @@ def warmup() -> None:
     psutil.cpu_percent(interval=None)
 
 
-def cpu_temperature(temps: dict) -> float:
+def cpu_temperature(temps: dict, zones: dict) -> float:
     for name in TEMPERATURE_SENSORS:
         if temps.get(name):
             return float(temps[name][0].current)
+    for name in TEMPERATURE_ZONES:
+        if name in zones:
+            return zones[name]
     return -1.0
 
 
@@ -47,7 +54,9 @@ def get_cpu_dynamic_metrics() -> CPUDynamic:
     return {
         'usage_percent': psutil.cpu_percent(interval=None),
         'freq_current_mhz': freq.current,
-        'temperature_celsius': cpu_temperature(psutil.sensors_temperatures()),
+        'temperature_celsius': cpu_temperature(
+            psutil.sensors_temperatures(), thermal.read_zones(thermal.THERMAL_ROOT)
+        ),
         'load_avg_1m': float(load_avg_1m),
         'load_avg_5m': float(load_avg_5m),
         'load_avg_15m': float(load_avg_15m),

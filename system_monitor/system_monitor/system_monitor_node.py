@@ -17,7 +17,7 @@ from system_monitor.core import link
 from system_monitor.core import memory
 from system_monitor.core import modem
 from system_monitor.core import rtk
-from system_monitor.core.gpu import GpuSampler
+from system_monitor.core import gpu
 from system_monitor.core.network import NetworkSampler
 from system_monitor_msgs.msg import CpuMetrics
 from system_monitor_msgs.msg import DiskMetrics
@@ -63,7 +63,7 @@ class SystemMonitorNode(Node):
         if self.enabled_network:
             self.net_pub = self.create_publisher(NetworkMetrics, '~/output/network', qos)
 
-        self.gpu_sampler = GpuSampler() if self.enabled_gpu else None
+        self.gpu_sampler = gpu.open_sampler() if self.enabled_gpu else None
         if self.enabled_gpu:
             self.gpu_pub = self.create_publisher(GpuMetrics, '~/output/gpu', qos)
 

@@ -44,6 +44,7 @@ rosdep install --from-paths system_monitor --ignore-src -y
 
 - `python3-psutil`: CPU, memory, disk, network collection
 - `python3-pynvml`: GPU collection. The node imports it at start-up, so it must be installed even when `enabled_gpu` is false.
+- On Jetson, NVML reports every GPU reading as unsupported, so the GPU is read from sysfs instead: load from `/sys/devices/platform/gpu.0/load`, temperature from the `gpu-thermal` zone, power from the `VDD_GPU_SOC` INA3221 rail (GPU and SoC together, as in tegrastats). Memory is -1.0 because the GPU shares system memory. The CPU temperature comes from the `cpu-thermal` zone, which psutil does not read.
 - Linux only.
 
 ## Build & Run

@@ -114,3 +114,43 @@ def test_other_nvml_errors_propagate(gpu_module):
 
     with pytest.raises(NVMLErrorUnknown):
         gpu.GpuSampler().sample()
+
+
+def tegra_tree(tmp_path, load, rail):
+    (tmp_path / 'load').write_text(load)
+    zone = tmp_path / 'thermal' / 'thermal_zone1'
+    zone.mkdir(parents=True)
+    (zone / 'type').write_text('gpu-thermal\n')
+    (zone / 'temp').write_text('40156\n')
+    hwmon = tmp_path / 'hwmon' / 'hwmon7'
+    hwmon.mkdir(parents=True)
+    for channel, label, mv, ma in rail:
+        (hwmon / f'in{channel}_label').write_text(label + '\n')
+        (hwmon / f'in{channel}_input').write_text(f'{mv}\n')
+        (hwmon / f'curr{channel}_input').write_text(f'{ma}\n')
+    return str(tmp_path / 'load'), str(tmp_path / 'thermal'), str(tmp_path / 'hwmon')
+
+
+def test_tegra_reads_sysfs(gpu_module, tmp_path):
+    gpu, _ = gpu_module([])
+    rail = [(1, 'VDD_GPU_SOC', 19936, 260), (2, 'VDD_CPU_CV', 19928, 400)]
+
+    info = gpu.TegraGpuSampler(*tegra_tree(tmp_path, '375\n', rail)).sample()['gpus'][0]
+
+    assert info == {
+        'index': 0,
+        'utilization_percent': 37.5,
+        'memory_used_mb': -1.0,
+        'memory_total_mb': -1.0,
+        'temperature_celsius': 40.156,
+        'power_watts': pytest.approx(19.936 * 0.260),
+    }
+
+
+def test_tegra_power_is_minus_one_without_the_rail(gpu_module, tmp_path):
+    gpu, _ = gpu_module([])
+    rail = [(1, 'VDD_IN', 19936, 900)]
+
+    info = gpu.TegraGpuSampler(*tegra_tree(tmp_path, '0\n', rail)).sample()['gpus'][0]
+
+    assert info['power_watts'] == -1.0

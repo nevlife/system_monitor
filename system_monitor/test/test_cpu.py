@@ -9,11 +9,16 @@ def sensor(current):
 
 def test_temperature_takes_the_first_known_sensor():
     temps = {'acpitz': sensor(30.0), 'k10temp': sensor(55.0), 'zenpower': sensor(60.0)}
-    assert cpu.cpu_temperature(temps) == 55.0
+    assert cpu.cpu_temperature(temps, {'cpu-thermal': 40.0}) == 55.0
+
+
+def test_temperature_falls_to_the_jetson_thermal_zone():
+    assert cpu.cpu_temperature({'tmp451': sensor(34.0)}, {'cpu-thermal': 44.5}) == 44.5
 
 
 def test_temperature_is_minus_one_without_a_known_sensor():
-    assert cpu.cpu_temperature({'acpitz': sensor(30.0), 'coretemp': []}) == -1.0
+    temps = {'acpitz': sensor(30.0), 'coretemp': []}
+    assert cpu.cpu_temperature(temps, {'gpu-thermal': 40.0}) == -1.0
 
 
 def test_dynamic_metrics_map_psutil_fields(monkeypatch):
@@ -31,6 +36,7 @@ def test_dynamic_metrics_map_psutil_fields(monkeypatch):
     monkeypatch.setattr(cpu.psutil, 'getloadavg', lambda: (0.5, 0.25, 0.125))
     monkeypatch.setattr(cpu.psutil, 'sensors_temperatures', lambda: {'coretemp': sensor(42.0)})
     monkeypatch.setattr(cpu.psutil, 'cpu_percent', lambda interval: 12.5)
+    monkeypatch.setattr(cpu.thermal, 'read_zones', lambda root: {})
 
     data = cpu.get_cpu_dynamic_metrics()
 
