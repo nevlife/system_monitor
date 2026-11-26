@@ -7,6 +7,23 @@ system_monitor:
     enabled_network: true
     enabled_gpu: false
     enabled_link: false
+    # Needs cpu, memory and disk. Statuses are "system_monitor: cpu_usage", ": memory", ": disk".
+    enabled_diagnostics: true
+    diagnostics:
+      cpu:
+        usage_warn_percent: 90.0
+        usage_error_percent: 98.0
+        warn_count: 2
+        error_count: 3
+      # A limit of 0 is off.
+      memory:
+        available_warn_mib: 4096.0
+        available_error_mib: 1024.0
+        swap_used_error_mib: 1536.0
+      disk:
+        mounts: ["/"]
+        usage_warn_percent: 85.0
+        usage_error_percent: 95.0
     # Echo server (ros2 run system_monitor link_echo --port N) on the remote side.
     link_host: 127.0.0.1
     link_port: 13440

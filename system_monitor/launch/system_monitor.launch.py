@@ -16,7 +16,8 @@ def generate_launch_description():
         output='screen',
         parameters=[params_file],
         remappings=[(f'~/output/{t}', t) for t in ('cpu', 'memory', 'disk', 'network', 'gpu', 'link')]
-        + [('~/input/fix', '/ublox_gps_node/fix'),
+        + [('~/output/diagnostics', '/diagnostics'),
+           ('~/input/fix', '/ublox_gps_node/fix'),
            ('~/input/rtcm', '/rtcm')],
     )
 

@@ -72,6 +72,8 @@ ros2 launch system_monitor system_monitor.launch.py
 | `link_port`          | `13440`     | Echo server UDP port                                                                                                              |
 | `link_probe_rate`    | `20.0`      | Probes per second                                                                                                                 |
 | `link_window_s`      | `5.0`       | Window the statistics cover (s)                                                                                                   |
+| `enabled_diagnostics` | `true`     | Publish CPU, memory and disk health on `/diagnostics`; needs `enabled_cpu`, `enabled_memory` and `enabled_disk`                   |
+| `diagnostics.*`      |             | Limits, as in the param file. A limit of 0 is off                                                                                 |
 
 ## Published Topics
 
@@ -83,6 +85,15 @@ ros2 launch system_monitor system_monitor.launch.py
 | `/system_monitor/network` | `system_monitor_msgs/NetworkMetrics` | Network interfaces                |
 | `/system_monitor/gpu`     | `system_monitor_msgs/GpuMetrics`     | GPU metrics                       |
 | `/system_monitor/link`    | `system_monitor_msgs/LinkQuality`    | Link quality and its likely cause |
+| `/diagnostics`            | `diagnostic_msgs/DiagnosticArray`    | Health of CPU, memory and disk    |
+
+## Diagnostics
+
+| Status                       | WARN                                                       | ERROR                                                                            |
+| ---------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `system_monitor: cpu_usage`  | usage above `usage_warn_percent` for `warn_count` samples  | above `usage_error_percent` for `error_count` samples; one sample below clears it |
+| `system_monitor: memory`     | available below `available_warn_mib`                       | available below `available_error_mib`, or swap used above `swap_used_error_mib`  |
+| `system_monitor: disk`       | a listed mount above `usage_warn_percent`                  | above `usage_error_percent`, or a listed mount missing or unreadable             |
 
 ## Message Definitions
 

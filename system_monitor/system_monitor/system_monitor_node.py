@@ -3,6 +3,9 @@ import math
 import time
 
 import rclpy
+from diagnostic_msgs.msg import DiagnosticArray
+from diagnostic_msgs.msg import DiagnosticStatus
+from diagnostic_msgs.msg import KeyValue
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.parameter import Parameter
@@ -18,6 +21,7 @@ from system_monitor.core import memory
 from system_monitor.core import modem
 from system_monitor.core import rtk
 from system_monitor.core import gpu
+from system_monitor.core import health
 from system_monitor.core.network import NetworkSampler
 from system_monitor_msgs.msg import CpuMetrics
 from system_monitor_msgs.msg import DiskMetrics
@@ -41,6 +45,9 @@ class SystemMonitorNode(Node):
         self.enabled_network = self.declare_parameter('enabled_network', Parameter.Type.BOOL).value
         self.enabled_gpu = self.declare_parameter('enabled_gpu', Parameter.Type.BOOL).value
         self.enabled_link = self.declare_parameter('enabled_link', Parameter.Type.BOOL).value
+        self.enabled_diagnostics = self.declare_parameter(
+            'enabled_diagnostics', Parameter.Type.BOOL
+        ).value
 
         if rate <= 0.0:
             raise ValueError(f'publish_rate must be > 0, got {rate}')
@@ -82,6 +89,9 @@ class SystemMonitorNode(Node):
             self.rtcm = rtk.RtcmTracker(window)
             self.create_subscription(Rtcm, '~/input/rtcm', self.on_rtcm, 10)
 
+        if self.enabled_diagnostics:
+            self.setup_diagnostics()
+
         period = 1.0 / rate
         self.timer = self.create_timer(period, self.publish)
 
@@ -89,7 +99,7 @@ class SystemMonitorNode(Node):
             f'System monitor started rate={rate}Hz '
             f'cpu={self.enabled_cpu} mem={self.enabled_memory} '
             f'disk={self.enabled_disk} net={self.enabled_network} gpu={self.enabled_gpu} '
-            f'link={self.enabled_link}'
+            f'link={self.enabled_link} diagnostics={self.enabled_diagnostics}'
         )
 
     def destroy_node(self):
@@ -99,20 +109,62 @@ class SystemMonitorNode(Node):
             self.prober.close()
         super().destroy_node()
 
+    def setup_diagnostics(self):
+        if not (self.enabled_cpu and self.enabled_memory and self.enabled_disk):
+            raise ValueError('enabled_diagnostics needs enabled_cpu, enabled_memory and enabled_disk')
+
+        def value(name, kind):
+            return self.declare_parameter(f'diagnostics.{name}', kind).value
+
+        double, integer = Parameter.Type.DOUBLE, Parameter.Type.INTEGER
+        self.cpu_threshold = health.CountedThreshold(
+            value('cpu.usage_warn_percent', double), value('cpu.usage_error_percent', double),
+            value('cpu.warn_count', integer), value('cpu.error_count', integer),
+        )
+        self.memory_limits = (
+            value('memory.available_warn_mib', double),
+            value('memory.available_error_mib', double),
+            value('memory.swap_used_error_mib', double),
+        )
+        self.disk_mounts = value('disk.mounts', Parameter.Type.STRING_ARRAY)
+        self.disk_limits = (
+            value('disk.usage_warn_percent', double), value('disk.usage_error_percent', double),
+        )
+        self.diag_pub = self.create_publisher(DiagnosticArray, '~/output/diagnostics', 10)
+
     def publish(self):
         stamp = self.get_clock().now().to_msg()
         if self.enabled_cpu:
-            self.publish_cpu(stamp)
+            cpu_data = self.publish_cpu(stamp)
         if self.enabled_memory:
-            self.publish_memory(stamp)
+            memory_data = self.publish_memory(stamp)
         if self.enabled_disk:
-            self.publish_disk(stamp)
+            partitions = self.publish_disk(stamp)
+        if self.enabled_diagnostics:
+            self.publish_diagnostics(stamp, {
+                'cpu_usage': health.cpu_status(cpu_data['usage_percent'], self.cpu_threshold),
+                'memory': health.memory_status(memory_data, *self.memory_limits),
+                'disk': health.disk_status(partitions, self.disk_mounts, *self.disk_limits),
+            })
         if self.enabled_network:
             self.publish_network(stamp)
         if self.enabled_gpu:
             self.publish_gpu(stamp)
         if self.enabled_link:
             self.publish_link(stamp)
+
+    def publish_diagnostics(self, stamp, statuses):
+        msg = DiagnosticArray()
+        msg.header.stamp = stamp
+        for name, (level, message, values) in statuses.items():
+            msg.status.append(DiagnosticStatus(
+                level=bytes([level]),
+                name=f'{self.get_name()}: {name}',
+                message=message,
+                hardware_id=self.get_name(),
+                values=[KeyValue(key=k, value=v) for k, v in values.items()],
+            ))
+        self.diag_pub.publish(msg)
 
     def on_fix(self, msg):
         self.fix = msg
@@ -166,6 +218,7 @@ class SystemMonitorNode(Node):
         msg.interrupts = int(data['interrupts'])
         msg.soft_interrupts = int(data['soft_interrupts'])
         self.cpu_pub.publish(msg)
+        return data
 
     def publish_memory(self, stamp):
         data = memory.get_memory_dynamic_metrics()
@@ -187,6 +240,7 @@ class SystemMonitorNode(Node):
         msg.swap_free_bytes = int(data['swap_free'])
         msg.swap_percent = float(data['swap_percent'])
         self.mem_pub.publish(msg)
+        return data
 
     def publish_disk(self, stamp):
         partitions = disk.get_disk_usage_per_partition()
@@ -213,6 +267,7 @@ class SystemMonitorNode(Node):
         msg.io_write_time_ms = int(io['io_write_time_ms'])
         msg.io_busy_time_ms = int(io['io_busy_time_ms'])
         self.disk_pub.publish(msg)
+        return partitions
 
     def publish_network(self, stamp):
         data = self.network_sampler.sample()
