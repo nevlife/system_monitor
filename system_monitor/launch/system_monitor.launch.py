@@ -17,8 +17,8 @@ def generate_launch_description():
         parameters=[params_file],
         remappings=[(f'~/output/{t}', t) for t in ('cpu', 'memory', 'disk', 'network', 'gpu', 'link')]
         + [('~/output/diagnostics', '/diagnostics'),
-           ('~/input/fix', '/ublox_gps_node/fix'),
-           ('~/input/rtcm', '/rtcm')],
+           ('~/input/fix', '/sensing/ublox/output/fix'),
+           ('~/input/rtcm', '/sensing/ntrip_client/output/rtcm')],
     )
 
     return LaunchDescription(
